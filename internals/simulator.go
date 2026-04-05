@@ -45,7 +45,8 @@ func (s *Simulator) Start() {
 	wg.Add(s.NumAuctions)
 
 	// Semaphore to limit max concurrent auctions to available CPUs
-	sem := make(chan struct{}, s.NumCPU)
+	// sem := make(chan struct{}, s.NumCPU)
+	sem := make(chan struct{}, s.NumAuctions)
 
 	for i := 0; i < s.NumAuctions; i++ {
 		sem <- struct{}{} // acquire slot
@@ -68,7 +69,6 @@ func (s *Simulator) Start() {
 				s.Auctions[i] = auction
 				auction.StartAuction(metrics)
 
-				// Spawn bidders
 				var bidderWG sync.WaitGroup
 				bidderWG.Add(s.NumBidders)
 				for b := 0; b < s.NumBidders; b++ {
@@ -78,7 +78,7 @@ func (s *Simulator) Start() {
 						bidder.PlaceBid(auction.BidCh, s.Timeout, metrics)
 					}(bidder, auction)
 				}
-				bidderWG.Wait() // wait for all bidders
+				bidderWG.Wait()
 				<-auction.DoneCh
 			}
 		}(i)

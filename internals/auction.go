@@ -22,7 +22,7 @@ type Auction struct {
 func NewAuction(item models.AuctionItem, timeout time.Duration) *Auction {
 	return &Auction{
 		Item:    item,
-		BidCh:   make(chan models.Bid, 100), // buffer for bidders
+		BidCh:   make(chan models.Bid, 100),
 		Timeout: timeout,
 		DoneCh:  make(chan struct{}),
 	}
@@ -30,6 +30,7 @@ func NewAuction(item models.AuctionItem, timeout time.Duration) *Auction {
 
 func (a *Auction) StartAuction(metrics *utils.Metrics) {
 	a.StartTime = time.Now()
+	metrics.RecordAuctionStart(a.StartTime)
 	go func() {
 		defer close(a.DoneCh)
 
@@ -65,7 +66,7 @@ func (a *Auction) StartAuction(metrics *utils.Metrics) {
 				} else {
 					fmt.Printf("Auction %s has no bids.\n", a.Item.ID)
 				}
-				metrics.AuctionDone(result)
+				metrics.AuctionDone(result, a.EndTime)
 				return
 			}
 		}

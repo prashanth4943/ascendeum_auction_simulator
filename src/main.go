@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"runtime"
+	"runtime/debug"
 	"time"
 )
 
@@ -15,6 +16,10 @@ func main() {
 	// log.Fatalln("sdksjdksajd", numCPU)
 	runtime.GOMAXPROCS(numCPU)
 	fmt.Printf("Running with %d vCPUs\n", numCPU)
+
+	const memLimitBytes = 512 * 1024 * 1024 // 512 MiB
+	debug.SetMemoryLimit(memLimitBytes)
+	fmt.Printf("Memory limit set to: %d MiB\n", memLimitBytes/1024/1024)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

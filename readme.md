@@ -1,179 +1,192 @@
-Auction Simulator (Go)
+# Auction Simulator (Go)
 
-Overview
+## Project Structure
 
-This project implements a concurrent Auction Simulator in Go that models multiple auctions running in parallel, with simulated bidders placing bids under time constraints.
+```
+auction-app/
+    main.go                  - entry point, resource configuration
+    internals/
+        simulator.go         - orchestrates auctions and bidders
+        auction.go           - per-auction logic, winner selection
+        bidder.go            - per-bidder logic, bid placement
+    models/
+        auction_item.go      - AuctionItem struct with 20 attributes
+        bid.go               - Bid struct (bidder ID + amount)
+    utils/
+        metrics.go           - centralized metrics collection and reporting
+```
 
-The system is designed to demonstrate:
+---
 
-High concurrency using goroutines
-Event-driven bid processing using channels
-Timeout-based auction closure
-Accurate performance measurement
-Resource-aware execution
+## How It Works
 
+### Execution Flow
 
-System Design
+1. `main.go` configures system resources and starts the simulator
+2. The simulator launches 40 auction goroutines concurrently
+3. Each auction spawns 100 bidder goroutines
+4. Bidders place bids on the auction's channel with a random delay
+5. Each auction collects bids until its timeout fires, then declares a winner
+6. Once all auctions finish, metrics are printed
 
-The system is divided into the following components:
+### Concurrency Model
 
-1. Simulator (Orchestrator)
-Responsible for:
-Starting multiple auctions concurrently
-Spawning bidders for each auction
-Tracking overall execution time
-Entry point: src/main.go
-Core logic: handlers/simulator.go
+Each auction is an independent goroutine with its own bid channel. There is a single consumer per auction channel (the auction goroutine itself), which means auction state — bid count, highest bid, winner — is never accessed by more than one goroutine at a time. This eliminates the need for mutexes on auction state.
 
-2. Auction Engine
-Each auction:
-Receives bids via a channel
-Runs with a fixed timeout
-Determines the winner (highest bid)
-Uses a single goroutine per auction for safe, sequential processing
-File: handlers/auction.go
+Bidders are also goroutines, communicating with auctions purely through channels. No shared mutable state exists between bidder goroutines.
 
-3. Bidder Engine
-Simulates 100 bidders per auction
-Each bidder:
-Runs as a goroutine
-May or may not place a bid (random participation)
-Introduces random delay to simulate real-world latency
-File: handlers/bidder.go
+---
 
-4. Models
-Defines core data structures:
-AuctionItem → contains 20 attributes
-Bid → bidder ID and bid amount
-Files:
-models/auction_item.go
-models/bid.go
+## File-by-File Breakdown
 
+### main.go
 
-How Requirements Are Satisfied
+Entry point. Responsible for two things before starting the simulation:
 
- 1. 100 Bidders Participating
-For each auction:
-100 bidder goroutines are spawned
-Implementation:
-handlers/simulator.go → bidder creation loop
-handlers/bidder.go → bidding logic
+- CPU standardization: calls `runtime.GOMAXPROCS(runtime.NumCPU())` to pin the Go scheduler to the number of logical CPUs available on the host, preventing over-scheduling
+- RAM standardization: calls `debug.SetMemoryLimit()` to cap the process heap, preventing unbounded memory growth under load
 
-2. Auction with 20 Attributes
-Each auction item contains exactly 20 attributes
-Attributes are generated dynamically per auction
-Implementation:
-models/auction_item.go → struct definition
-handlers/simulator.go → attribute initialization
+Also creates the root `context.Context` with `context.WithCancel`. A cancel-based context (rather than a timeout context) is used here because the simulation has no fixed wall-clock deadline — each auction manages its own timeout internally. The cancel is deferred, which cleans up context resources when main exits.
 
-3. Bidders Receive Attributes & Respond Optionally
-All bidders receive auction context
-Each bidder:
-Randomly decides whether to participate
-Simulates delay before responding
-Not all bidders respond → satisfies requirement
-Implementation:
-handlers/bidder.go → random participation logic
+### internals/simulator.go
 
-4. Bid Mechanism
-Bids are represented as:
-Bid { BidderID, Amount }
-Bid value is a simulated monetary amount (randomized)
-Winner is determined as:
-Highest bid received before timeout
-Implementation:
-models/bid.go
-handlers/auction.go → winner selection logic
+Orchestrates the entire simulation. Creates all auction and bidder goroutines, waits for completion, and reports timing.
 
-5. Auction Timeout Handling
-Each auction runs with a fixed timeout
-After timeout:
-Auction stops accepting bids
-Winner is declared based on received bids
-Implementation:
-handlers/auction.go → time.Timer + select
+Key points:
 
-6. 40 Concurrent Auctions
-40 auctions are executed in parallel using goroutines
-Each auction operates independently
-Implementation:
-handlers/simulator.go → auction goroutines
+- Uses a semaphore channel (`sem`) to control how many auctions run concurrently. The semaphore is sized to `NumAuctions` (40), not `NumCPU`, because auction goroutines are I/O bound — they spend the vast majority of their time blocked on channel receives and timer waits, not consuming CPU. Limiting to `NumCPU` would serialize auctions unnecessarily and inflate total runtime from ~1 second to ~10 seconds. See the "Semaphore Sizing" section below for a full explanation.
+- Records `FirstAuctionStart` and `LastAuctionEnd` through the metrics instance for accurate end-to-end timing
+- Passes the single shared `metrics` instance down to both `StartAuction` and `PlaceBid` so all recording is centralized
 
-7. Time Measurement
-Tracks:
-Start time → when simulation begins
-End time → when all auctions complete
-Measures total execution duration
-Implementation:
-handlers/simulator.go → StartTime, EndTime
+Note on `PrintMetrics`:
 
-8. Resource Standardization (vCPU & RAM)
-CPU usage:
-Controlled using runtime.GOMAXPROCS()
-Matches available vCPUs
-Concurrency control:
-Semaphore pattern used to limit parallel auctions
-Memory:
-Controlled via buffered channels and lightweight goroutines
-Implementation:
-src/main.go → CPU configuration
-handlers/simulator.go → concurrency control
+```go
+// not in use now as metrics are centralized in utils/metrics.go
+// IMPORTANT: uncomment the below function and call it in simulator.go (Start method)
+// to get real-time per-auction output directly from the simulator instead of metrics.go
+// func (s *Simulator) PrintMetrics() {
+```
 
-9. Concurrency & Race Safety
-Uses:
-Goroutines for parallel execution
-Channels for communication
-Auction state is handled by a single goroutine per auction
-→ eliminates race conditions
-No shared mutable state across goroutines
+This function printed per-auction results inline during simulation. It is preserved as a reference but replaced by `metrics.PrintSummary()`, which consolidates all output in one place.
 
-Key Design Decisions
+### internals/auction.go
 
-Channel-based communication ensures event-driven processing
-Single consumer per auction avoids race conditions
-Randomized delays and participation simulate real-world uncertainty
-Buffered channels improve performance under load
-Context support enables graceful cancellation
+Manages a single auction lifecycle. Starts a goroutine that reads from a buffered bid channel and tracks the highest bid seen. When the `time.Timer` fires, it records the winner (or notes no bids were received), builds an `AuctionResult`, and calls `metrics.AuctionDone()`.
 
-Execution Flow
+The buffered channel (size 100) ensures bidders are not blocked if the auction goroutine is briefly busy processing another bid.
 
-Simulator starts and records start time
-40 auctions are launched concurrently
-Each auction:
-Spawns 100 bidders
-Collects bids via channel
-Closes after timeout
-Declares winner
-Simulator waits for all auctions to finish
-End time is recorded and metrics are printed
+### internals/bidder.go
 
-📈 Output Metrics
+Simulates a single bidder for one auction. Each call to `PlaceBid` runs in its own goroutine and:
 
-For each auction:
+- Uses a local `rand.New(rand.NewSource(...))` — not the shared simulator rand — to avoid data races across goroutines
+- Randomly skips bidding (~25% chance) to simulate real-world non-participation
+- Waits a random delay (10–500ms) before sending a bid, simulating network or decision latency
+- Respects both the auction timeout and context cancellation via a `select` statement
 
-Winner ID
-Winning bid amount
-Number of bids received
-Auction duration
+The bid amount is a random float in [0, 1000).
 
-Global:
+### utils/metrics.go
 
-Total simulation time
-🔮 Possible Enhancements
-Attribute-driven bidding strategy
-Advanced resource throttling
-Real-time metrics endpoint
-Distributed auction simulation
+Single shared metrics instance passed by pointer throughout the system. Thread-safe via a `sync.Mutex`. Tracks:
 
-✅ Summary
+- Total bids placed across all auctions
+- Number of auctions completed
+- Per-auction results (winner, amount, bid count, duration)
+- First auction start time and last auction end time
+- Overall simulation start and end time
 
-This implementation demonstrates:
+`PrintSummary()` is the only output function — it prints per-auction results followed by global totals. All other files record into this instance; none print independently.
 
-Scalable concurrent system design in Go
-Proper use of goroutines, channels, and context
-Clean separation of concerns
-Accurate time and resource handling
+---
 
-💡 Notes
-Bidding is currently randomized for simulation purposes
-Attributes are generated but not yet used for decision-making (can be extended)
+## Semaphore Sizing: Auctions vs CPU
+
+The semaphore controls how many auctions run at the same time:
+
+```go
+sem := make(chan struct{}, s.NumAuctions) // all 40 run concurrently
+```
+
+Limiting to `NumCPU` would be appropriate for CPU-bound work — tasks that actively compute for their entire duration. Auction goroutines are the opposite: they spend nearly all their time blocked on a timer or waiting for a message on a channel. The Go scheduler parks blocked goroutines and runs other work in their place, so having 40 goroutines block-waiting costs almost nothing in CPU terms.
+
+Setting the semaphore to `NumCPU` (e.g., 8) would process auctions in batches of 8, making total runtime roughly `(40 / 8) * 1s = 5s` instead of `~1s`. There is no CPU benefit to this serialization for I/O-bound work.
+
+The general rule:
+
+| Work type         | Semaphore size       |
+|-------------------|----------------------|
+| CPU bound         | NumCPU               |
+| I/O bound         | Much larger, or none |
+| Mixed             | NumCPU * 2, or benchmark |
+
+---
+
+## Resource Standardization
+
+### vCPU
+
+```go
+runtime.GOMAXPROCS(runtime.NumCPU())
+```
+
+Limits the Go runtime to the number of logical CPUs available. Prevents the scheduler from spinning up more OS threads than the host can support.
+
+### RAM
+
+```go
+debug.SetMemoryLimit(512 * 1024 * 1024) // 512 MiB
+```
+
+Caps the Go runtime's heap size. When the limit is approached, the garbage collector runs more aggressively rather than growing the heap further. Adjust the value based on the available RAM of the deployment environment.
+
+---
+
+## Time Measurement
+
+The simulator records two distinct timestamps for accuracy:
+
+- `FirstAuctionStart`: recorded the moment the first auction goroutine calls `StartAuction`
+- `LastAuctionEnd`: updated each time an auction closes; the latest value wins
+
+The reported "First to Last" duration is `LastAuctionEnd - FirstAuctionStart`, which measures exactly the window between the earliest auction starting and the final auction finishing — not the simulator's own setup or teardown time.
+
+---
+
+## Sample Output
+
+```
+Auction item-1: Winner=user-44 Amount=998.00 BidsReceived=51 Duration=1.001243s
+Auction item-2: Winner=user-17 Amount=995.00 BidsReceived=49 Duration=1.000891s
+...
+Auction item-40: Winner=user-6 Amount=989.00 BidsReceived=53 Duration=1.001102s
+=================================
+==== Simulation Metrics ====
+Total Bids:               2041
+Auctions Completed:       40
+First Auction Start:      2025-04-05T10:00:00.000Z
+Last Auction End:         2025-04-05T10:00:01.003Z
+First to Last Duration:   1.003s
+Total Simulation Time:    1.004s
+```
+
+---
+
+## Configuration
+
+All simulation parameters are set in `main.go`:
+
+| Parameter       | Value     | Description                        |
+|-----------------|-----------|------------------------------------|
+| NumAuctions     | 40        | Number of concurrent auctions      |
+| NumBidders      | 100       | Bidders per auction                |
+| Timeout         | 1 second  | How long each auction runs         |
+| MemoryLimit     | 512 MiB   | Maximum heap size                  |
+| GOMAXPROCS      | NumCPU    | OS threads for the Go scheduler    |
+
+---
+
+## Note IMPORTANT
+
+- Currently the bidding is not attribute driven as that was in the requirement
+- Each auction manages its own deadline via time.NewTimer inside auction.go. The simulation has no fixed wall-clock budget — it is done when all auctions finish naturally, which is guaranteed by bidderWG.Wait() and <-auction.DoneCh. There is nothing left running that needs a forced kill from the context.context.WithTimeout would add an arbitrary global deadline that could cut auctions short due to scheduling jitter, producing incomplete results for no benefit. context.WithCancel with a deferred cancel is good enough , simple hence prefered

@@ -1,0 +1,52 @@
+Running with 4 vCPUs
+Memory limit set to: 512 MiB
+==== Simulation Metrics ====
+=================================
+Auction item-7: Winner=user-92 Amount=982.00 BidsReceived=85 Duration=1.000514766s
+Auction item-5: Winner=user-94 Amount=961.00 BidsReceived=71 Duration=1.000962211s
+Auction item-40: Winner=user-2 Amount=995.00 BidsReceived=75 Duration=1.003349873s
+Auction item-4: Winner=user-40 Amount=992.00 BidsReceived=72 Duration=1.002156118s
+Auction item-3: Winner=user-12 Amount=994.00 BidsReceived=70 Duration=1.00228805s
+Auction item-39: Winner=user-22 Amount=997.00 BidsReceived=69 Duration=1.002891231s
+Auction item-8: Winner=user-5 Amount=983.00 BidsReceived=80 Duration=1.002797501s
+Auction item-10: Winner=user-40 Amount=996.00 BidsReceived=80 Duration=1.002263423s
+Auction item-2: Winner=user-5 Amount=994.00 BidsReceived=71 Duration=1.00945039s
+Auction item-1: Winner=user-81 Amount=987.00 BidsReceived=74 Duration=1.00999424s
+Auction item-18: Winner=user-66 Amount=994.00 BidsReceived=76 Duration=1.004754553s
+Auction item-25: Winner=user-73 Amount=999.00 BidsReceived=78 Duration=1.001020086s
+Auction item-23: Winner=user-74 Amount=993.00 BidsReceived=81 Duration=1.001623884s
+Auction item-29: Winner=user-17 Amount=978.00 BidsReceived=78 Duration=1.001172455s
+Auction item-26: Winner=user-65 Amount=987.00 BidsReceived=77 Duration=1.001961974s
+Auction item-31: Winner=user-19 Amount=988.00 BidsReceived=70 Duration=1.000450805s
+Auction item-20: Winner=user-37 Amount=990.00 BidsReceived=74 Duration=1.004349436s
+Auction item-27: Winner=user-91 Amount=997.00 BidsReceived=69 Duration=1.002178726s
+Auction item-17: Winner=user-55 Amount=999.00 BidsReceived=80 Duration=1.009144856s
+Auction item-24: Winner=user-45 Amount=966.00 BidsReceived=74 Duration=1.003968191s
+Auction item-38: Winner=user-21 Amount=998.00 BidsReceived=77 Duration=1.001990997s
+Auction item-36: Winner=user-47 Amount=986.00 BidsReceived=78 Duration=1.002463195s
+Auction item-6: Winner=user-37 Amount=972.00 BidsReceived=69 Duration=1.014989209s
+Auction item-33: Winner=user-6 Amount=994.00 BidsReceived=74 Duration=1.004969709s
+Auction item-19: Winner=user-48 Amount=996.00 BidsReceived=78 Duration=1.016484783s
+Auction item-34: Winner=user-94 Amount=945.00 BidsReceived=72 Duration=1.011066032s
+Auction item-9: Winner=user-9 Amount=983.00 BidsReceived=76 Duration=1.02047275s
+Auction item-15: Winner=user-61 Amount=980.00 BidsReceived=69 Duration=1.000924338s
+Auction item-21: Winner=user-88 Amount=982.00 BidsReceived=73 Duration=1.015918377s
+Auction item-22: Winner=user-38 Amount=998.00 BidsReceived=74 Duration=1.015591903s
+Auction item-13: Winner=user-5 Amount=984.00 BidsReceived=78 Duration=1.001684895s
+Auction item-32: Winner=user-88 Amount=989.00 BidsReceived=71 Duration=1.013815892s
+Auction item-30: Winner=user-10 Amount=989.00 BidsReceived=79 Duration=1.014384016s
+Auction item-28: Winner=user-100 Amount=999.00 BidsReceived=73 Duration=1.015219209s
+Auction item-35: Winner=user-97 Amount=995.00 BidsReceived=70 Duration=1.013850056s
+Auction item-11: Winner=user-70 Amount=996.00 BidsReceived=73 Duration=1.00398562s
+Auction item-16: Winner=user-58 Amount=996.00 BidsReceived=77 Duration=1.024218099s
+Auction item-37: Winner=user-88 Amount=978.00 BidsReceived=74 Duration=1.004969005s
+Auction item-14: Winner=user-29 Amount=992.00 BidsReceived=79 Duration=1.00459195s
+Auction item-12: Winner=user-47 Amount=989.00 BidsReceived=80 Duration=1.003423377s
+=================================
+Total Bids:          2998
+Highest Bid:         0
+Auctions Completed:  40
+First Auction Start:      2026-04-05T15:57:51.093936192+05:30
+Last Auction End:         2026-04-05T15:57:52.123682129+05:30
+First→Last Duration:      1.029745952s
+Total Simulation Time:    1.029864712s

@@ -21,12 +21,22 @@ type Metrics struct {
 	WinnerID          string
 	AuctionsCompleted int
 	Results           []AuctionResult
+	FirstAuctionStart time.Time
+	LastAuctionEnd    time.Time
 	StartTime         time.Time
 	EndTime           time.Time
 }
 
 func NewMetrics() *Metrics {
 	return &Metrics{}
+}
+
+func (m *Metrics) RecordAuctionStart(t time.Time) {
+	m.Lock()
+	defer m.Unlock()
+	if m.FirstAuctionStart.IsZero() || t.Before(m.FirstAuctionStart) {
+		m.FirstAuctionStart = t
+	}
 }
 
 func (m *Metrics) RecordBid() {
@@ -40,11 +50,14 @@ func (m *Metrics) RecordBid() {
 	// }
 }
 
-func (m *Metrics) AuctionDone(result AuctionResult) {
+func (m *Metrics) AuctionDone(result AuctionResult, endTime time.Time) {
 	m.Lock()
 	defer m.Unlock()
 	m.AuctionsCompleted++
 	m.Results = append(m.Results, result)
+	if endTime.After(m.LastAuctionEnd) {
+		m.LastAuctionEnd = endTime
+	}
 }
 
 func (m *Metrics) SetStart(t time.Time) { m.StartTime = t }
@@ -53,7 +66,7 @@ func (m *Metrics) SetEnd(t time.Time)   { m.EndTime = t }
 func (m *Metrics) PrintSummary() {
 	m.Lock()
 	defer m.Unlock()
-	duration := m.EndTime.Sub(m.StartTime)
+	// duration := m.EndTime.Sub(m.StartTime)
 	fmt.Println("==== Simulation Metrics ====")
 	fmt.Println("=================================")
 	for _, r := range m.Results {
@@ -65,5 +78,9 @@ func (m *Metrics) PrintSummary() {
 	fmt.Println("Highest Bid:        ", m.HighestBid)
 	// fmt.Println("Overall Winner ID:  ", m.WinnerID)
 	fmt.Println("Auctions Completed: ", m.AuctionsCompleted)
-	fmt.Println("Total Duration:     ", duration.String())
+	// fmt.Println("Total Duration:     ", duration.String())
+	fmt.Println("First Auction Start:     ", m.FirstAuctionStart.Format(time.RFC3339Nano))
+	fmt.Println("Last Auction End:        ", m.LastAuctionEnd.Format(time.RFC3339Nano))
+	fmt.Println("First→Last Duration:     ", m.LastAuctionEnd.Sub(m.FirstAuctionStart))
+	fmt.Println("Total Simulation Time:   ", m.EndTime.Sub(m.StartTime))
 }
