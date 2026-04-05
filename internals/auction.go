@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"auction-app/models"
+	"auction-app/utils"
 )
 
 type Auction struct {
@@ -27,13 +28,14 @@ func NewAuction(item models.AuctionItem, timeout time.Duration) *Auction {
 	}
 }
 
-// StartAuction collects bids, applies timeout, and determines the winner
-func (a *Auction) StartAuction() {
+func (a *Auction) StartAuction(metrics *utils.Metrics) {
 	a.StartTime = time.Now()
 	go func() {
 		defer close(a.DoneCh)
 
 		timer := time.NewTimer(a.Timeout)
+		defer timer.Stop()
+
 		var highestBid models.Bid
 		hasBid := false
 
@@ -47,13 +49,23 @@ func (a *Auction) StartAuction() {
 				}
 			case <-timer.C:
 				a.EndTime = time.Now()
+				result := utils.AuctionResult{
+					ID:       a.Item.ID,
+					Winner:   "None",
+					Amount:   0.0,
+					BidCount: a.BidCount,
+					Duration: a.EndTime.Sub(a.StartTime),
+				}
 				if hasBid {
 					a.Winner = &highestBid
-					fmt.Printf("Auction %s Winner: %s Amount: %.2f\n",
-						a.Item.ID, highestBid.BidderID, highestBid.Amount)
+					result.Winner = highestBid.BidderID
+					result.Amount = highestBid.Amount
+					// fmt.Printf("Auction %s Winner: %s Amount: %.2f\n",
+					// 	a.Item.ID, highestBid.BidderID, highestBid.Amount)
 				} else {
 					fmt.Printf("Auction %s has no bids.\n", a.Item.ID)
 				}
+				metrics.AuctionDone(result)
 				return
 			}
 		}

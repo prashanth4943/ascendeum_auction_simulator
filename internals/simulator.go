@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"auction-app/models"
+	"auction-app/utils"
 )
 
 type Simulator struct {
@@ -37,7 +38,8 @@ func NewSimulator(ctx context.Context, r *rand.Rand, numAuctions, numBidders int
 func (s *Simulator) Start() {
 	s.StartTime = time.Now()
 
-	fmt.Println("starting simulator at ", s.StartTime)
+	metrics := utils.NewMetrics()
+	metrics.SetStart(time.Now())
 
 	var wg sync.WaitGroup
 	wg.Add(s.NumAuctions)
@@ -53,17 +55,18 @@ func (s *Simulator) Start() {
 
 			select {
 			case <-s.Ctx.Done():
-				return // stop if context canceled
+				return
 			default:
-				// Create auction
+				// create auction
 				item := models.AuctionItem{ID: fmt.Sprintf("item-%d", i+1)}
+				// creating sample dummy attributes
 				for j := 0; j < 20; j++ {
 					item.Attributes[j] = fmt.Sprintf("attr-%d-%d", i+1, j+1)
 				}
 
 				auction := NewAuction(item, s.Timeout)
 				s.Auctions[i] = auction
-				auction.StartAuction()
+				auction.StartAuction(metrics)
 
 				// Spawn bidders
 				var bidderWG sync.WaitGroup
@@ -72,7 +75,7 @@ func (s *Simulator) Start() {
 					bidder := &Bidder{ID: fmt.Sprintf("user-%d", b+1), Rand: s.Rand, Ctx: s.Ctx}
 					go func(bidder *Bidder, auction *Auction) {
 						defer bidderWG.Done()
-						bidder.PlaceBid(auction.BidCh, s.Timeout)
+						bidder.PlaceBid(auction.BidCh, s.Timeout, metrics)
 					}(bidder, auction)
 				}
 				bidderWG.Wait() // wait for all bidders
@@ -83,23 +86,28 @@ func (s *Simulator) Start() {
 
 	wg.Wait()
 	s.EndTime = time.Now()
-	s.PrintMetrics()
+	metrics.SetEnd(time.Now())
+	metrics.PrintSummary()
+	// s.PrintMetrics()
 }
 
-// PrintMetrics displays global metrics
-func (s *Simulator) PrintMetrics() {
-	fmt.Println("=================================")
-	fmt.Printf("Simulated %d auctions with %d bidders each\n", s.NumAuctions, s.NumBidders)
-	fmt.Printf("Total simulation time: %v\n", s.EndTime.Sub(s.StartTime))
-	for _, a := range s.Auctions {
-		winner := "None"
-		amount := 0.0
-		if a.Winner != nil {
-			winner = a.Winner.BidderID
-			amount = a.Winner.Amount
-		}
-		fmt.Printf("Auction %s: Winner=%s Amount=%.2f BidsReceived=%d Duration=%v\n",
-			a.Item.ID, winner, amount, a.BidCount, a.EndTime.Sub(a.StartTime))
-	}
-	fmt.Println("=================================")
-}
+//  not in use now as metrics in centralized in utils/metrics.go
+
+// IMPORTANT uncomment the below function and call it in line 91 to get realtime metrics
+
+// func (s *Simulator) PrintMetrics() {
+// 	fmt.Println("=================================")
+// 	fmt.Printf("Simulated %d auctions with %d bidders each\n", s.NumAuctions, s.NumBidders)
+// 	fmt.Printf("Total simulation time: %v\n", s.EndTime.Sub(s.StartTime))
+// 	for _, a := range s.Auctions {
+// 		winner := "None"
+// 		amount := 0.0
+// 		if a.Winner != nil {
+// 			winner = a.Winner.BidderID
+// 			amount = a.Winner.Amount
+// 		}
+// 		fmt.Printf("Auction %s: Winner=%s Amount=%.2f BidsReceived=%d Duration=%v\n",
+// 			a.Item.ID, winner, amount, a.BidCount, a.EndTime.Sub(a.StartTime))
+// 	}
+// 	fmt.Println("=================================")
+// }
